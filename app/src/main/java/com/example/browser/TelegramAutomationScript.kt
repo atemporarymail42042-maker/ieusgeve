@@ -120,20 +120,21 @@ object TelegramAutomationScript {
                 }
 
                 function getActiveChatContainer() {
+                  const vw = window.innerWidth || 500;
                   const chats = [...document.querySelectorAll('.chat.active')].filter(c => {
                     if (!c.isConnected) return false;
                     const st = getComputedStyle(c);
                     if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
                     const r = c.getBoundingClientRect();
-                    return r.width > 40 && r.height > 40 && r.right > 0 && r.left < (window.innerWidth || 500);
+                    return r.width > 40 && r.height > 40 && r.right > 40 && r.left < vw - 40;
                   });
                   if (chats.length > 0) return chats[chats.length - 1];
                   const fallback = [...document.querySelectorAll('#column-center .chat, .chats-container .chat')].filter(c => {
                     if (!c.isConnected) return false;
                     const st = getComputedStyle(c);
-                    if (st.display === 'none' || st.visibility === 'hidden') return false;
+                    if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
                     const r = c.getBoundingClientRect();
-                    return r.width > 40 && r.height > 40 && r.right > 10 && r.left < (window.innerWidth || 500);
+                    return r.width > 40 && r.height > 40 && r.right > 40 && r.left < vw - 40;
                   });
                   return fallback.length > 0 ? fallback[fallback.length - 1] : null;
                 }
@@ -532,22 +533,27 @@ object TelegramAutomationScript {
                 }
 
                 function getActiveChatTitleText() {
+                  const vw = window.innerWidth || 500;
                   const activeChat = getActiveChatContainer();
                   const activeSelectors = [
+                    '.topbar .chat-info .peer-title',
                     '.topbar .peer-title',
-                    '.chat-info .peer-title',
-                    '.peer-title'
+                    '.chat-info .peer-title'
                   ];
                   if (activeChat) {
                     for (const sel of activeSelectors) {
                       const el = activeChat.querySelector(sel);
-                      if (el && el.isConnected) {
-                        const txt = getButtonTextWithEmoji(el);
-                        if (txt) return txt.toLowerCase();
+                      if (el && el.isConnected && el.getClientRects().length) {
+                        const rect = el.getBoundingClientRect();
+                        if (rect.width > 0 && rect.height > 0 && rect.right > 20 && rect.left < vw - 20) {
+                          const txt = getButtonTextWithEmoji(el);
+                          if (txt) return txt.toLowerCase();
+                        }
                       }
                     }
                   }
                   const fallbackSelectors = [
+                    '.chat.active .topbar .chat-info .peer-title',
                     '.chat.active .topbar .peer-title',
                     '.chat.active .chat-info .peer-title',
                     '#column-center .topbar .chat-info .peer-title',
@@ -561,7 +567,7 @@ object TelegramAutomationScript {
                       if (!el.isConnected || !el.getClientRects().length) continue;
                       if (el.closest('.sidebar-left')) continue;
                       const rect = el.getBoundingClientRect();
-                      if (rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.left < (window.innerWidth || 500)) {
+                      if (rect.width > 0 && rect.height > 0 && rect.right > 20 && rect.left < vw - 20) {
                         const txt = getButtonTextWithEmoji(el);
                         if (txt) return txt.toLowerCase();
                       }
@@ -572,21 +578,20 @@ object TelegramAutomationScript {
 
                 function isActiveChatMatching(matchTerms) {
                   const activeTitle = getActiveChatTitleText();
-                  if (activeTitle && matchTerms.some(t => activeTitle.includes(t.toLowerCase()))) {
-                    return true;
-                  }
-                  const hashLow = (window.location.hash || '').toLowerCase();
-                  if (hashLow && matchTerms.some(t => t.includes('_') && hashLow.includes(t.toLowerCase()))) {
-                    return true;
-                  }
-                  return false;
+                  if (!activeTitle) return false;
+                  return matchTerms.some(t => activeTitle.includes(t.toLowerCase()));
                 }
 
                 function findVisibleMobileBackButton() {
                   const selectors = [
+                    '.chat.active .topbar .sidebar-close-button',
                     '.chat.active .sidebar-back-button',
                     '.chat.active .topbar button.btn-icon.tgico-left',
                     '.chat.active .topbar .btn-icon.tgico-left',
+                    '.chat.active .topbar button.btn-icon[class*="back"]',
+                    '.chat.active .topbar button[aria-label*="Back" i]',
+                    '#column-center .topbar .sidebar-close-button',
+                    '.topbar .sidebar-close-button',
                     '.topbar .sidebar-back-button',
                     '.topbar button.btn-icon[class*="left"]',
                     '.topbar button[aria-label*="Back" i]'
@@ -597,9 +602,18 @@ object TelegramAutomationScript {
                       if (!el.isConnected || !el.getClientRects().length) continue;
                       const rect = el.getBoundingClientRect();
                       const st = getComputedStyle(el);
-                      if (rect.width > 10 && rect.height > 10 && rect.left >= -5 && rect.right <= window.innerWidth && st.display !== 'none' && st.visibility !== 'hidden') {
+                      if (rect.width > 10 && rect.height > 10 && rect.left >= -5 && rect.right <= (window.innerWidth || 500) && st.display !== 'none' && st.visibility !== 'hidden') {
                         return el;
                       }
+                    }
+                  }
+                  const topbarLeftBtns = document.querySelectorAll('.chat.active .topbar button.btn-icon, #column-center .topbar button.btn-icon');
+                  for (const el of topbarLeftBtns) {
+                    if (!el.isConnected || !el.getClientRects().length) continue;
+                    const rect = el.getBoundingClientRect();
+                    const st = getComputedStyle(el);
+                    if (rect.width > 10 && rect.height > 10 && rect.left >= -5 && rect.left < 75 && st.display !== 'none' && st.visibility !== 'hidden') {
+                      return el;
                     }
                   }
                   return null;
@@ -641,6 +655,16 @@ object TelegramAutomationScript {
                   return true;
                 }
 
+                function isChatListVisible() {
+                  const vw = window.innerWidth || 500;
+                  const chatListEl = document.querySelector('#chatlist-container, .chatlist-top, .sidebar-left .chatlist');
+                  if (!chatListEl || !chatListEl.isConnected) return false;
+                  const st = getComputedStyle(chatListEl);
+                  if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
+                  const r = chatListEl.getBoundingClientRect();
+                  return r.width > 120 && r.right > 80 && r.left >= -10 && r.left < vw - 60;
+                }
+
                 async function switchToBotChat(botHandle, matchTerms, myToken, searchQuery) {
                   if (isActiveChatMatching(matchTerms)) {
                     return true;
@@ -648,44 +672,46 @@ object TelegramAutomationScript {
 
                   logTg('Switching chat to ' + (botHandle ? ('@' + botHandle) : (searchQuery || '')), 'INFO');
 
-                  // 1. Try direct Telegram Web K hash navigation first if we know the exact @handle
+                  // 1. Try direct Telegram Web K hash navigation first if hash actually differs
                   if (botHandle) {
                     try {
                       const targetHash = '#@' + botHandle;
-                      if (window.location.hash !== targetHash) {
+                      if ((window.location.hash || '').toLowerCase() !== targetHash.toLowerCase()) {
                         window.location.hash = targetHash;
-                      }
-                      for (let w = 0; w < 14; w++) {
-                        if (!isAnyAutoActive(myToken)) return false;
-                        await sleep(250);
-                        if (isActiveChatMatching(matchTerms)) {
-                          logTg('Opened @' + botHandle + ' via hash!', 'SUCCESS');
-                          return true;
+                        for (let w = 0; w < 10; w++) {
+                          if (!isAnyAutoActive(myToken)) return false;
+                          await sleep(250);
+                          if (isActiveChatMatching(matchTerms)) {
+                            logTg('Opened @' + botHandle + ' via hash!', 'SUCCESS');
+                            return true;
+                          }
                         }
                       }
                     } catch (_) {}
                   }
 
-                  // 2. On mobile view, open chat list first if back button is visible
-                  const chatListEl = document.querySelector('#chatlist-container, .chatlist-top, .sidebar-left .chatlist');
-                  const chatListVisible = chatListEl && chatListEl.getBoundingClientRect().right > 40 && chatListEl.getBoundingClientRect().left >= -10;
-                  if (!chatListVisible) {
+                  // 2. On mobile view, open chat list first via back button if chat list is hidden
+                  if (!isChatListVisible()) {
                     const backBtn = findVisibleMobileBackButton();
                     if (backBtn) {
                       dispatchFullTap(backBtn);
-                      await sleep(750);
+                      for (let w = 0; w < 6; w++) {
+                        await sleep(220);
+                        if (isChatListVisible()) break;
+                      }
                     }
                   }
 
                   for (let attempt = 0; attempt < 5; attempt++) {
                     if (!isAnyAutoActive(myToken)) return false;
-                    const chatRows = document.querySelectorAll('#chatlist-container a.row, .chatlist-chat, a.row[data-peer-id], .sidebar-left a.row');
+                    const chatRows = document.querySelectorAll('#chatlist-container a.row, #chatlist-container .chatlist-chat, .chatlist-chat, a.row[data-peer-id], .sidebar-left a.row');
                     for (const chat of chatRows) {
                       const titleEl = chat.querySelector('.peer-title, .title, [class*="title"]');
                       const titleText = (titleEl ? getButtonTextWithEmoji(titleEl) : '').toLowerCase();
                       const hrefText = (chat.getAttribute('href') || '').toLowerCase();
+                      const rowFull = (chat.innerText || chat.textContent || '').toLowerCase();
                       if ((titleText && matchTerms.some(t => titleText.includes(t.toLowerCase()))) ||
-                          (botHandle && hrefText.includes(botHandle.toLowerCase()))) {
+                          (botHandle && (hrefText.includes(botHandle.toLowerCase()) || rowFull.includes(botHandle.toLowerCase())))) {
                         chat.scrollIntoView({ block: 'center' });
                         await sleep(150);
                         dispatchFullTap(chat);
@@ -698,7 +724,11 @@ object TelegramAutomationScript {
                         }
                       }
                     }
-                    await sleep(350);
+                    if (attempt === 1) {
+                      const scroller = document.querySelector('#chatlist-container .scrollable, .sidebar-left .scrollable-y');
+                      if (scroller) scroller.scrollTop += 380;
+                    }
+                    await sleep(300);
                   }
 
                   // 3. Search bar fallback in sidebar (try @botHandle first, then title query)
@@ -711,8 +741,19 @@ object TelegramAutomationScript {
                       try {
                         dispatchFullTap(searchInput);
                         searchInput.focus();
-                        searchInput.value = q;
-                        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        const clearBtn = document.querySelector('.sidebar-header .input-search .btn-icon, .input-search .input-clear');
+                        if (clearBtn && clearBtn.isConnected && clearBtn.getClientRects().length) {
+                          dispatchFullTap(clearBtn);
+                          await sleep(150);
+                        }
+                        const valSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+                        if (valSetter) valSetter.call(searchInput, q);
+                        else searchInput.value = q;
+                        try {
+                          searchInput.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, inputType: 'insertText', data: q }));
+                        } catch (_) {
+                          searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
                         await sleep(1100);
                         const searchRows = document.querySelectorAll('#search-container a.row, .search-group a.row, .chatlist-chat, a.row[data-peer-id], .sidebar-left a.row');
                         for (const chat of searchRows) {
@@ -1278,7 +1319,7 @@ object TelegramAutomationScript {
 
                 function getIncomingBubbleKey(bubble, fallbackIdx) {
                   if (!bubble) return '';
-                  const mid = bubble.getAttribute('data-mid') || bubble.dataset?.mid || bubble.querySelector('[data-mid]')?.getAttribute('data-mid') || '';
+                  const mid = bubble.getAttribute('data-mid') || bubble.dataset?.mid || bubble.querySelector('[data-mid]')?.getAttribute('data-mid') || bubble.closest('[data-mid]')?.getAttribute('data-mid') || '';
                   if (mid) return 'mid:' + mid;
                   const txt = (bubble.innerText || bubble.textContent || '').replace(/\s+/g, ' ').trim();
                   return 'idx:' + fallbackIdx + ':' + txt.slice(0, 60);
@@ -1507,7 +1548,7 @@ object TelegramAutomationScript {
                 }
 
                 async function runXMasterMineCredsFlow(myToken) {
-                  const mmxTerms = ['master mine income x', 'master mine', 'master_mine_income_1bot'];
+                  const mmxTerms = ['master mine income x', 'master mine income', 'master mine', 'mastermine', 'master_mine_income_1bot'];
                   logTg('xAuto: Opening @Master_MIne_Income_1BOT...', 'INFO');
                   const switched = await switchToBotChat('Master_MIne_Income_1BOT', mmxTerms, myToken, 'Master Mine Income X');
                   if (!switched || !(await waitForBotChatReady(mmxTerms, myToken))) {
@@ -1563,8 +1604,9 @@ object TelegramAutomationScript {
                       }
                     }
 
+                    const hasResetBtn = !cancelClickedOnce && !!(findCancelButton() || findReturnToMainMenuButton() || findMmxBackButton());
                     const tasksBtn = findMmxTasksButton();
-                    if (tasksBtn && (tasksAttempts < 2 || cancelClickedOnce)) {
+                    if (tasksBtn && (tasksAttempts < 2 || cancelClickedOnce || !hasResetBtn)) {
                       tasksAttempts++;
                       logTg('xAuto MMX: Clicking Tasks...', 'INFO');
                       tapTelegramButton(tasksBtn, i % 3 === 2);
@@ -1609,18 +1651,20 @@ object TelegramAutomationScript {
 
                   // Snapshot strictly BEFORE clicking Twitter 2FA+Cook so we NEVER read old Username/Password
                   const lastIncomingKeyBeforeCreds = getLastIncomingBubbleKey();
-                  const oldCredMatches = getChatAreaText().match(/Username:\s*@?[A-Za-z0-9_.-]+/gi) || [];
+                  const activeMmxTextBefore = getActiveIncomingBubbles().map(b => b.innerText || b.textContent || '').join('\n');
+                  const oldCredMatches = activeMmxTextBefore.match(/Username:\s*@?[A-Za-z0-9_.-]+/gi) || [];
                   const oldCredCount = oldCredMatches.length;
 
                   const clicked2faCook = await executeXStepWithVerify(
                     'Twitter 2FA+Cook',
-                    () => (isActiveChatMatching(mmxTerms) || /twitter\s*tasks/i.test(getChatAreaText())) ? findMmxTwitter2faCookButton() : null,
+                    () => isActiveChatMatching(mmxTerms) ? findMmxTwitter2faCookButton() : null,
                     () => {
                       const freshBubbles = getIncomingBubblesAfterKey(lastIncomingKeyBeforeCreds);
                       for (const b of freshBubbles) {
                         if (parseXCredentialsFromText(b.innerText || b.textContent || '')) return true;
                       }
-                      const curMatches = getChatAreaText().match(/Username:\s*@?[A-Za-z0-9_.-]+/gi) || [];
+                      const activeMmxTextNow = getActiveIncomingBubbles().map(b => b.innerText || b.textContent || '').join('\n');
+                      const curMatches = activeMmxTextNow.match(/Username:\s*@?[A-Za-z0-9_.-]+/gi) || [];
                       return curMatches.length > oldCredCount;
                     },
                     true,
@@ -1685,12 +1729,25 @@ object TelegramAutomationScript {
                     (!!findTakslyCookieCategoryButton() || !!findTakslyCreateTwitter2faButton() || !!findFinalStartButton());
 
                   if (!hasCookieOrTwitterMenu()) {
+                    let takslyTasksClicks = 0;
+                    let takslyCancelledOnce = false;
                     const stepTasksOk = await executeXStepWithVerify(
                       'Tasks / Cancel / Main menu (Taksly)',
                       () => {
                         if (!isActiveChatMatching(takslyTerms)) return null;
+                        if (takslyTasksClicks >= 2 && !takslyCancelledOnce) {
+                          const c = findCancelButton();
+                          if (c) {
+                            takslyCancelledOnce = true;
+                            takslyTasksClicks = 0;
+                            return c;
+                          }
+                        }
                         const t = findTasksButton();
-                        if (t) return t;
+                        if (t) {
+                          takslyTasksClicks++;
+                          return t;
+                        }
                         const r = findReturnToMainMenuButton();
                         if (r) return r;
                         return findCancelButton();
@@ -1900,7 +1957,7 @@ object TelegramAutomationScript {
                 }
 
                 async function runXMasterMineCompletionFlow(key2fa, cookies, myToken) {
-                  const mmxTerms = ['master mine income x', 'master mine', 'master_mine_income_1bot'];
+                  const mmxTerms = ['master mine income x', 'master mine income', 'master mine', 'mastermine', 'master_mine_income_1bot'];
                   logTg('xAuto: Returning to @Master_MIne_Income_1BOT for 2FA Set & cookies...', 'INFO');
                   const switched = await switchToBotChat('Master_MIne_Income_1BOT', mmxTerms, myToken, 'Master Mine Income X');
                   if (!switched || !(await waitForBotChatReady(mmxTerms, myToken))) {
@@ -2023,11 +2080,12 @@ object TelegramAutomationScript {
                     return;
                   }
 
+                  await sleep(500);
+                  if (!isXAutoActive(myToken)) return;
                   if (window.AndroidTgBridge && typeof window.AndroidTgBridge.onXCompletedConfirmed === 'function') {
                     window.AndroidTgBridge.onXCompletedConfirmed();
                   }
                   readBridgeState();
-                  await sleep(750);
                   setTimeout(() => {
                     if (isXAutoActive() && typeof window.__tgCheckAndDispatch === 'function') {
                       window.__tgCheckAndDispatch();
@@ -2078,7 +2136,7 @@ object TelegramAutomationScript {
                       try {
                         await runXMasterMineCompletionFlow(st.x2faKey, st.xCookies, myToken);
                       } finally {
-                        window.__tgBusy = false;
+                        if (window.__tgRunToken === myToken) window.__tgBusy = false;
                       }
                       return;
                     }
@@ -2091,7 +2149,7 @@ object TelegramAutomationScript {
                       try {
                         await runXTakslyXOtpFlow(true, myToken);
                       } finally {
-                        window.__tgBusy = false;
+                        if (window.__tgRunToken === myToken) window.__tgBusy = false;
                       }
                       return;
                     }
@@ -2103,7 +2161,7 @@ object TelegramAutomationScript {
                       try {
                         await runXTakslyXOtpFlow(false, myToken);
                       } finally {
-                        window.__tgBusy = false;
+                        if (window.__tgRunToken === myToken) window.__tgBusy = false;
                       }
                       return;
                     }
@@ -2115,7 +2173,7 @@ object TelegramAutomationScript {
                       try {
                         await runXTakslyEmailFlow(myToken);
                       } finally {
-                        window.__tgBusy = false;
+                        if (window.__tgRunToken === myToken) window.__tgBusy = false;
                       }
                       return;
                     }
@@ -2128,7 +2186,7 @@ object TelegramAutomationScript {
                       try {
                         await runXMasterMineCredsFlow(myToken);
                       } finally {
-                        window.__tgBusy = false;
+                        if (window.__tgRunToken === myToken) window.__tgBusy = false;
                       }
                       return;
                     }
